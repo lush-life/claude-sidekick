@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { firstForeignLine, hasEnvKey, upsertEnv } from './env-file'
 import type { Messages } from './i18n'
-import { keychainAddCommand } from './keychain'
+import { fitsSecurityLine, keychainAddCommand } from './keychain'
 import type { CredentialRequest, Destination } from './request'
 import { scrubSecret } from './scrub'
 import { shellQuote } from './shell-quote'
@@ -281,8 +281,15 @@ async function prepareKeychain(
   const existed = found?.exitCode === 0
 
   const commit = async (secret: string): Promise<CommitResult> => {
+    const command = keychainAddCommand(service, account, secret)
+    if (!fitsSecurityLine(command)) {
+      return {
+        ok: false,
+        error: `The value for ${request.name} is too long for the macOS Keychain store (about 4,000 bytes); nothing was written. Use another store, or keep the value in a file of its own.`,
+      }
+    }
     try {
-      const added = await io.run(['security', '-i'], { stdin: keychainAddCommand(service, account, secret) })
+      const added = await io.run(['security', '-i'], { stdin: command })
       const readBack = await io.run([...find, '-w'])
       if (added.exitCode !== 0 || readBack.exitCode !== 0 || readBack.stdout.replace(/\r?\n$/, '') !== secret) {
         return {

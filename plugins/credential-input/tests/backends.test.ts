@@ -261,6 +261,29 @@ test('keychain: a value that does not read back is an error', async () => {
   expect(done?.ok ? '' : done?.error).toContain('could not be verified')
 })
 
+test('keychain: a value too long for one `security -i` line is refused before anything is written', async () => {
+  const longest = 4095 - 'add-generic-password -U -s "myapp" -a "API" -w ""\n'.length
+  const cases: [string, boolean][] = [
+    ['x'.repeat(longest), true],
+    ['x'.repeat(longest + 1), false],
+    // Counted in bytes, and as escaped.
+    ['é'.repeat(longest / 2 + 1), false],
+    ['"'.repeat(longest / 2 + 1), false],
+  ]
+  for (const [secret, isStored] of cases) {
+    const io = fakeIo({ run: argv => (argv.includes('-w') ? { stdout: `${secret}\n` } : undefined) })
+    const r = await prepare(io, KEYCHAIN, ROOT)
+    const done = r.ok ? await r.prepared.commit(secret) : undefined
+    expect(done?.ok).toBe(isStored)
+    expect(io.runs.some(run => run.argv.join(' ') === 'security -i')).toBe(isStored)
+    if (!isStored) {
+      expect(done?.ok ? '' : done?.error).toContain('too long for the macOS Keychain')
+      expect(done?.ok ? '' : done?.error).toContain('nothing was written')
+      expect(JSON.stringify(done)).not.toContain(secret.slice(0, 8))
+    }
+  }
+})
+
 test('custom: runs the command with the value on stdin', async () => {
   const io = fakeIo({})
   const r = await prepare(io, CUSTOM, ROOT)
