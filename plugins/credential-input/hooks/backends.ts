@@ -58,8 +58,8 @@ export const ENV_WRITE_SCRIPT = [
 const OVERWRITE = '⚠ 已存在，將覆寫'
 const NOT_IGNORED = '⚠ 這個檔案沒被 .gitignore 排除'
 const IGNORE_UNKNOWN = '⚠ 無法確認這個檔案是否被 .gitignore 排除'
-/** `.env`, `.env.<suffix>` and `<name>.env`. */
-const ENV_FILE_NAME = /^(\.env(\.[\w-]+)*|[\w-][\w.-]*\.env)$/
+/** `.env`, `.env.<suffix>`, `<name>.env`, `.secret` and `<name>.secret`. */
+const ENV_FILE_NAME = /^(\.env(\.[\w-]+)*|[\w-][\w.-]*\.env|([\w-][\w.-]*)?\.secret)$/
 /**
  * Run from the file's own folder, which a hostile repository may have shaped
  * as a bare repository whose config names a program: git must not use it.
@@ -187,7 +187,7 @@ async function placeEnvFile(
   const label = real.slice(prefix.length)
   // Compared in lower case: `.GIT` is the same folder on a case-insensitive disk.
   if (!ENV_FILE_NAME.test(basename(real)) || label.toLowerCase().split('/').includes('.git')) {
-    return { ok: false, error: `${abs} is not a .env file; use .env, .env.<suffix> or <name>.env` }
+    return { ok: false, error: `${abs} is not a .env file; use .env, .env.<suffix>, <name>.env or <name>.secret` }
   }
 
   return { ok: true, real, label }

@@ -14,7 +14,7 @@ export const TOOL_SPEC: ToolSpec = {
     'Ask the user for a credential (API key, token, password) and store it without the value ever reaching you. ' +
     'Claude Code shows the user an input with the name, purpose and destination; the user pastes the value and presses Enter. ' +
     'Returns where it was stored, or that the user cancelled. ' +
-    'store: "keychain" (macOS Keychain; needs keychainService), "env" (a .env file inside the project; envFile defaults to ".env"), ' +
+    'store: "keychain" (macOS Keychain; needs keychainService), "env" (a .env or .secret file of KEY=value lines inside the project; envFile defaults to ".env"), ' +
     'or the id of a store this repository declares in .claude/credential-stores.json.',
   inputSchema: {
     type: 'object',
@@ -32,7 +32,7 @@ export const TOOL_SPEC: ToolSpec = {
       envFile: {
         type: 'string',
         description:
-          'Store "env" only: the .env file, relative to the project root or absolute inside it. Defaults to ".env".',
+          'Store "env" only: the .env or .secret file (such as .env.local or figma.secret), relative to the project root or absolute inside it. Defaults to ".env".',
       },
       keychainService: { type: 'string', description: 'Store "keychain" only, required: the Keychain service name.' },
       keychainAccount: { type: 'string', description: 'Store "keychain" only: the Keychain account. Defaults to name.' },

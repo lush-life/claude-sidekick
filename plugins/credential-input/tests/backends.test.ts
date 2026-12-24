@@ -62,6 +62,17 @@ test('env: only a .env file is accepted', async () => {
   }
 })
 
+test('env: a .secret file is accepted', async () => {
+  for (const path of ['.secret', 'figma.secret', 'figma.prod.secret']) {
+    const r = await prepare(fakeIo({ dirs: [ROOT] }), envRequest(path), ROOT)
+    expect(`${path}: ${r.ok}`).toBe(`${path}: true`)
+  }
+  for (const path of ['figma.secrets', 'figma.secret.ts', 'secret', '.git/figma.secret']) {
+    const r = await prepare(fakeIo({ dirs: [ROOT, '/p/.git'] }), envRequest(path), ROOT)
+    expect(`${path}: ${r.ok}`).toBe(`${path}: false`)
+  }
+})
+
 test('env: the headline names the file inside the project', async () => {
   const r = await prepare(fakeIo({ dirs: [ROOT, '/p/apps/web'] }), envRequest('apps/web/.env.local'), ROOT)
   expect(r.ok && r.prepared.destLabel).toBe('apps/web/.env.local')
