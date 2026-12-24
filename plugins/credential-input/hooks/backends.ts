@@ -60,6 +60,11 @@ const NOT_IGNORED = '⚠ 這個檔案沒被 .gitignore 排除'
 const IGNORE_UNKNOWN = '⚠ 無法確認這個檔案是否被 .gitignore 排除'
 /** `.env`, `.env.<suffix>` and `<name>.env`. */
 const ENV_FILE_NAME = /^(\.env(\.[\w-]+)*|[\w-][\w.-]*\.env)$/
+/**
+ * Run from the file's own folder, which a hostile repository may have shaped
+ * as a bare repository whose config names a program: git must not use it.
+ */
+const GIT_CHECK_IGNORE = ['git', '-c', 'safe.bareRepository=explicit', '-c', 'core.fsmonitor=false', 'check-ignore', '-q', '--']
 const CUSTOM_TIMEOUT_MS = 60000
 const ERROR_LIMIT = 500
 
@@ -190,7 +195,7 @@ async function placeEnvFile(
 
 /** The warning for a file git may pick up; none when it is ignored or in no repository. */
 async function ignoreWarning(io: Io, real: string): Promise<string[]> {
-  const ignore = await io.run(['git', 'check-ignore', '-q', real], { cwd: dirname(real) }).catch(() => undefined)
+  const ignore = await io.run([...GIT_CHECK_IGNORE, real], { cwd: dirname(real) }).catch(() => undefined)
   if (ignore?.exitCode === 0 || /not a git repository/.test(ignore?.stderr ?? '')) {
     return []
   }

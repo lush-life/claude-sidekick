@@ -24,7 +24,7 @@ const CUSTOM: CredentialRequest = {
 }
 
 function isGitCheckIgnore(argv: readonly string[]): boolean {
-  return argv[0] === 'git' && argv[1] === 'check-ignore'
+  return argv[0] === 'git' && argv.includes('check-ignore')
 }
 
 function envWrites(io: { runs: { argv: readonly string[]; init?: { stdin?: string } }[] }) {
@@ -71,6 +71,14 @@ test('env: git is asked from the folder of the file', async () => {
   const io = fakeIo({ dirs: [ROOT, '/p/sub'] })
   await prepare(io, envRequest('sub/.env'), ROOT)
   expect(io.runs.find(run => isGitCheckIgnore(run.argv))?.init?.cwd).toBe('/p/sub')
+})
+
+test('env: the ignore check runs nothing a folder of the project configures', async () => {
+  const io = fakeIo({ dirs: [ROOT, '/p/sub'] })
+  await prepare(io, envRequest('sub/.env'), ROOT)
+  expect(io.runs.find(run => isGitCheckIgnore(run.argv))?.argv).toEqual([
+    'git', '-c', 'safe.bareRepository=explicit', '-c', 'core.fsmonitor=false', 'check-ignore', '-q', '--', '/p/sub/.env',
+  ])
 })
 
 test('env: an ignore check that fails warns, except outside git', async () => {
