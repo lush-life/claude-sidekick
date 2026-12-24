@@ -46,7 +46,7 @@ Esc (in the pane), 取消 (in the band) or stopping the turn cancels; nothing is
 | `store` | Where | Notes |
 |---|---|---|
 | `keychain` | macOS Keychain generic password; Claude chooses `service` and `account` | Written through `security -i` on stdin, then read back to verify. Claude gets back a `security find-generic-password … -w` line your code can use |
-| `env` | A `.env` file inside the project (default `<project root>/.env`; Claude may pick another, such as `.env.local`; only `.env`, `.env.<suffix>`, `<name>.env`, `.secret` and `<name>.secret` names are accepted; every file is written as `KEY=value` lines) | Updates the key in place or appends it; a new file is created `0600`; an existing file keeps its mode |
+| `env` | A `.env` file inside the project (default `<project root>/.env`; Claude may pick another, such as `.env.local`; only `.env`, `.env.<suffix>`, `<name>.env`, `.secret` and `<name>.secret` names are accepted; every file is written as `KEY=value` lines) | Updates the key in place or appends it; a new file is created `0600`; an existing file keeps its mode. An existing `.secret` file that holds anything but `KEY=value` lines, comments and blank lines, such as a bare token, is refused and left unchanged |
 | any other id | A command your repository declares | The value goes to the command's stdin |
 
 The panel warns before it overwrites an existing value (⚠ 已存在，將覆寫) and when the file is not git-ignored (⚠ 這個檔案沒被 .gitignore 排除) or git cannot tell (⚠ 無法確認這個檔案是否被 .gitignore 排除).

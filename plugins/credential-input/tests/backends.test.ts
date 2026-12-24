@@ -73,6 +73,34 @@ test('env: a .secret file is accepted', async () => {
   }
 })
 
+test('env: a .secret file that holds something else is refused, unread to the model', async () => {
+  for (const content of ['figd_abc123\n', 'A=1\nfigd_abc123\n', 'ZmlnZF9hYmMxMjM=\n', 'ZmlnZF9hYmMxMg==\n', '{"token":"figd_abc123"}\n']) {
+    const io = fakeIo({ dirs: [ROOT], files: { '/p/figma.secret': content } })
+    const r = await prepare(io, envRequest('figma.secret'), ROOT)
+    expect(r.ok ? 'accepted' : r.error).toContain('is not KEY=value')
+    expect(r.ok ? '' : r.error).not.toContain(content.trim().split('\n').pop() as string)
+    expect(io.files['/p/figma.secret']).toBe(content)
+  }
+})
+
+test('env: a .secret file of KEY=value lines is accepted', async () => {
+  for (const content of ['', '# note\n\nA=1\nexport B="x\ny"\n', 'API_KEY=\n', 'A=1\r\nlower_key=2\r\n']) {
+    const io = fakeIo({ dirs: [ROOT], files: { '/p/figma.secret': content } })
+    const r = await prepare(io, envRequest('figma.secret'), ROOT)
+    expect(r.ok ? 'accepted' : r.error).toBe('accepted')
+  }
+})
+
+test('env: a .secret file that changed to something else since the panel opened is refused', async () => {
+  const io = fakeIo({ dirs: [ROOT], files: { '/p/figma.secret': 'A=1\n' } })
+  const r = await prepare(io, envRequest('figma.secret'), ROOT)
+  if (!r.ok) throw new Error(r.error)
+  io.files['/p/figma.secret'] = 'figd_abc123\n'
+  const done = await r.prepared.commit('sk-1')
+  expect(done.ok ? 'stored' : done.error).toContain('is not KEY=value')
+  expect(io.runs.some(run => run.argv[0] === '/bin/sh')).toBe(false)
+})
+
 test('env: the headline names the file inside the project', async () => {
   const r = await prepare(fakeIo({ dirs: [ROOT, '/p/apps/web'] }), envRequest('apps/web/.env.local'), ROOT)
   expect(r.ok && r.prepared.destLabel).toBe('apps/web/.env.local')

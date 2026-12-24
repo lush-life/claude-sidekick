@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
-import { hasEnvKey, upsertEnv } from './env-file'
+import { firstForeignLine, hasEnvKey, upsertEnv } from './env-file'
 import { keychainAddCommand } from './keychain'
 import type { CredentialRequest, Destination } from './request'
 import { scrubSecret } from './scrub'
@@ -193,6 +193,18 @@ async function placeEnvFile(
   return { ok: true, real, label }
 }
 
+/**
+ * Why `content` must not get a KEY=value line, or null. A .secret file often
+ * holds a bare token, which an added line would break for whatever reads it.
+ */
+function foreignContent(real: string, content: string | null): string | null {
+  const line = content === null || !real.endsWith('.secret') ? null : firstForeignLine(content)
+
+  return line === null
+    ? null
+    : `line ${line} of ${real} is not KEY=value, so the file may be read as a whole; it was left unchanged. Use another file or store`
+}
+
 /** The warning for a file git may pick up; none when it is ignored or in no repository. */
 async function ignoreWarning(io: Io, real: string): Promise<string[]> {
   const ignore = await io.run([...GIT_CHECK_IGNORE, real], { cwd: dirname(real) }).catch(() => undefined)
@@ -210,6 +222,10 @@ async function prepareEnv(io: Io, request: CredentialRequest, path: string, root
   }
   const { real, label } = placed
   const current = await io.read(real)
+  const foreign = foreignContent(real, current)
+  if (foreign !== null) {
+    return { ok: false, error: foreign }
+  }
   const existed = current !== null && hasEnvKey(current, request.name)
   const warnings = [
     ...(await ignoreWarning(io, real)),
@@ -223,6 +239,10 @@ async function prepareEnv(io: Io, request: CredentialRequest, path: string, root
         return { ok: false, error: `${real} changed since the panel opened; nothing was written. Ask again.` }
       }
       const latest = await io.read(real)
+      const nowForeign = foreignContent(real, latest)
+      if (nowForeign !== null) {
+        return { ok: false, error: nowForeign }
+      }
       const next = upsertEnv(latest, request.name, secret)
       if (!next.ok) {
         return { ok: false, error: `Could not store ${request.name} in ${real}: ${next.error}` }
