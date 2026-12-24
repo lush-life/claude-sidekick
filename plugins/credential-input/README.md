@@ -4,6 +4,12 @@ Paste credentials into Claude Code instead of a terminal.
 
 When Claude needs an API key, token or password from you, it usually tells you to switch to a terminal and run a command, or worse, asks you to paste the secret into the chat. With this mod Claude calls its `request_credential` tool instead: Claude Code shows an input with the credential's name, where it will be stored and what it is for, you paste the value and press Enter, and the mod stores it. Claude only gets back where it was stored, never the value.
 
+![Claude asks for an OpenAI API key, a pane opens beside the conversation, a demo key is pasted and shown as asterisks, and Claude reports that it is stored in .env](docs/demo.webp)
+
+*Storing a made-up key in `.env`; waits are trimmed. The macOS Keychain and repository stores use the same panel.*
+
+What the panel shows:
+
 ```
 ╭─ Credential ────────────────────────────────────╮
 │ Claude needs a credential                       │
