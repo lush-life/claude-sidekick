@@ -1,1 +1,3 @@
 plugins/*/.claude-plugin/types/
+.env
+*.secret

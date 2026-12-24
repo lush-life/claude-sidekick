@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
-import { hasEnvKey, upsertEnv } from './env-file'
+import { firstForeignLine, hasEnvKey, upsertEnv } from './env-file'
 import { keychainAddCommand } from './keychain'
 import type { CredentialRequest, Destination } from './request'
 import { scrubSecret } from './scrub'
@@ -58,8 +58,8 @@ export const ENV_WRITE_SCRIPT = [
 const OVERWRITE = '⚠ 已存在，將覆寫'
 const NOT_IGNORED = '⚠ 這個檔案沒被 .gitignore 排除'
 const IGNORE_UNKNOWN = '⚠ 無法確認這個檔案是否被 .gitignore 排除'
-/** `.env`, `.env.<suffix>` and `<name>.env`. */
-const ENV_FILE_NAME = /^(\.env(\.[\w-]+)*|[\w-][\w.-]*\.env)$/
+/** `.env`, `.env.<suffix>`, `<name>.env`, `.secret` and `<name>.secret`. */
+const ENV_FILE_NAME = /^(\.env(\.[\w-]+)*|[\w-][\w.-]*\.env|([\w-][\w.-]*)?\.secret)$/
 /**
  * Run from the file's own folder, which a hostile repository may have shaped
  * as a bare repository whose config names a program: git must not use it.
@@ -187,10 +187,24 @@ async function placeEnvFile(
   const label = real.slice(prefix.length)
   // Compared in lower case: `.GIT` is the same folder on a case-insensitive disk.
   if (!ENV_FILE_NAME.test(basename(real)) || label.toLowerCase().split('/').includes('.git')) {
-    return { ok: false, error: `${abs} is not a .env file; use .env, .env.<suffix> or <name>.env` }
+    return { ok: false, error: `${abs} is not a .env file; use .env, .env.<suffix>, <name>.env, .secret or <name>.secret` }
   }
 
   return { ok: true, real, label }
+}
+
+/**
+ * Why `content` must not get a KEY=value line, or null. A .secret file often
+ * holds a bare token, which an added line would break for whatever reads it.
+ * `.env.secret` is a .env file.
+ */
+function foreignContent(real: string, content: string | null): string | null {
+  const isSecretFile = real.endsWith('.secret') && !basename(real).startsWith('.env.')
+  const line = content === null || !isSecretFile ? null : firstForeignLine(content)
+
+  return line === null
+    ? null
+    : `line ${line} of ${real} is not KEY=value, so the file may be read as a whole; it was left unchanged. Use another file or store`
 }
 
 /** The warning for a file git may pick up; none when it is ignored or in no repository. */
@@ -210,6 +224,10 @@ async function prepareEnv(io: Io, request: CredentialRequest, path: string, root
   }
   const { real, label } = placed
   const current = await io.read(real)
+  const foreign = foreignContent(real, current)
+  if (foreign !== null) {
+    return { ok: false, error: foreign }
+  }
   const existed = current !== null && hasEnvKey(current, request.name)
   const warnings = [
     ...(await ignoreWarning(io, real)),
@@ -223,6 +241,10 @@ async function prepareEnv(io: Io, request: CredentialRequest, path: string, root
         return { ok: false, error: `${real} changed since the panel opened; nothing was written. Ask again.` }
       }
       const latest = await io.read(real)
+      const nowForeign = foreignContent(real, latest)
+      if (nowForeign !== null) {
+        return { ok: false, error: nowForeign }
+      }
       const next = upsertEnv(latest, request.name, secret)
       if (!next.ok) {
         return { ok: false, error: `Could not store ${request.name} in ${real}: ${next.error}` }

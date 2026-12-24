@@ -46,10 +46,10 @@ Esc (in the pane), 取消 (in the band) or stopping the turn cancels; nothing is
 | `store` | Where | Notes |
 |---|---|---|
 | `keychain` | macOS Keychain generic password; Claude chooses `service` and `account` | Written through `security -i` on stdin, then read back to verify. Claude gets back a `security find-generic-password … -w` line your code can use |
-| `env` | A `.env` file inside the project (default `<project root>/.env`; Claude may pick another, such as `.env.local`; only `.env`, `.env.<suffix>` and `<name>.env` names are accepted) | Updates the key in place or appends it; a new file is created `0600`; an existing file keeps its mode |
+| `env` | A `.env` file inside the project (default `<project root>/.env`; Claude may pick another, such as `.env.local`; only `.env`, `.env.<suffix>`, `<name>.env`, `.secret` and `<name>.secret` names are accepted; every file is written as `KEY=value` lines) | Updates the key in place or appends it; a new file is created `0600`; an existing file keeps its mode. An existing `.secret` file that holds anything but `KEY=value` lines, comments and blank lines, such as a bare token, is refused and left unchanged |
 | any other id | A command your repository declares | The value goes to the command's stdin |
 
-The panel warns before it overwrites an existing value (⚠ 已存在，將覆寫) and when a `.env` file is not git-ignored (⚠ 這個檔案沒被 .gitignore 排除) or git cannot tell (⚠ 無法確認這個檔案是否被 .gitignore 排除).
+The panel warns before it overwrites an existing value (⚠ 已存在，將覆寫) and when the file is not git-ignored (⚠ 這個檔案沒被 .gitignore 排除) or git cannot tell (⚠ 無法確認這個檔案是否被 .gitignore 排除).
 
 ### Repository stores
 
@@ -87,6 +87,7 @@ At most 10 stores. In the panel a repository store is always headlined `repo 指
 - **One frame of the paste is visible.** Claude Code's `Input` draws what you paste before the mod can redraw it as `*`, so the first frame after a paste shows the pasted text (its first line). The input has no masking option.
 - **Single-line values only.** Line breaks (and blank space next to them) at either end of a paste are dropped. A paste with a line break inside it, such as a PEM key, is refused: the field shows `*` and a warning, and Enter clears it without storing anything.
 - **`.env` refuses some values:** ones with control characters, and ones that mix `'` with `"`, `\`, `$` or a backtick, because shells and dotenv libraries would read them differently. Use the Keychain or a repository store for those.
+- **The `.secret` content check can be fooled.** A file whose whole content looks like `KEY=value` lines or comments is taken as such: an all-caps token ending in one `=`, an Azure connection string, a password starting with `#`. Check the file named in the panel before you press Enter. Conversely, keys with `-` or `.` and an empty value for a key that is not UPPER_CASE are refused.
 - **Keychain values with non-ASCII characters** are stored correctly, but `security` reads them back as hex, so the verification step reports a failure.
 - **Other installed mods** can hook what is typed into Claude Code and what a process receives on stdin, so they could see the value. Install only mods you trust.
 - **Claude can still read a stored value** if it chooses to (for example by opening `.env`). The system prompt tells it not to.

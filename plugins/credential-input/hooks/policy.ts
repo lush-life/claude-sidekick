@@ -14,7 +14,7 @@ export const TOOL_SPEC: ToolSpec = {
     'Ask the user for a credential (API key, token, password) and store it without the value ever reaching you. ' +
     'Claude Code shows the user an input with the name, purpose and destination; the user pastes the value and presses Enter. ' +
     'Returns where it was stored, or that the user cancelled. ' +
-    'store: "keychain" (macOS Keychain; needs keychainService), "env" (a .env file inside the project; envFile defaults to ".env"), ' +
+    'store: "keychain" (macOS Keychain; needs keychainService), "env" (a .env or .secret file of KEY=value lines inside the project; envFile defaults to ".env"), ' +
     'or the id of a store this repository declares in .claude/credential-stores.json.',
   inputSchema: {
     type: 'object',
@@ -32,7 +32,7 @@ export const TOOL_SPEC: ToolSpec = {
       envFile: {
         type: 'string',
         description:
-          'Store "env" only: the .env file, relative to the project root or absolute inside it. Defaults to ".env".',
+          'Store "env" only: the .env or .secret file (such as .env.local or figma.secret), relative to the project root or absolute inside it. Defaults to ".env".',
       },
       keychainService: { type: 'string', description: 'Store "keychain" only, required: the Keychain service name.' },
       keychainAccount: { type: 'string', description: 'Store "keychain" only: the Keychain account. Defaults to name.' },
@@ -44,7 +44,7 @@ export const TOOL_SPEC: ToolSpec = {
 
 const POLICY = `# Credentials
 When the user needs to create or update a credential (API key, token, password), call ${TOOL_ID}. The user pastes the value into an input Claude Code shows; you only get back where it was stored. Never ask the user to paste a secret into the chat, and do not tell them to store it by running a command in their terminal — unless the tool reports that the input cannot be displayed in this session; only then give them a one-line command to run themselves.
-Pick the store and location that fit the project: "env" for projects that load a .env file (set envFile when the project uses another file, such as .env.local or apps/api/.env), "keychain" for values read from the macOS Keychain.
+Pick the store and location that fit the project: "env" for projects that load a .env or .secret file of KEY=value lines (set envFile when the project uses another file, such as .env.local, apps/api/.env or figma.secret), "keychain" for values read from the macOS Keychain.
 Never read a stored credential's value back, print it, or put it in command arguments yourself; code that needs it reads it at runtime from where it was stored.`
 
 /** The system prompt section, listing the repo's own stores when it declares any. */
