@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="216" viewBox="0 0 660 216">
+<rect width="660" height="216" rx="8" fill="#1e1e1e"/>
+<text font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" xml:space="preserve">
+<tspan x="20" y="36"><tspan fill="#6c6c6c">❯ /tool-history</tspan></tspan>
+<tspan x="20" y="58"><tspan fill="#d4d4d4">Skills, MCP tools and subagents used in this session:</tspan></tspan>
+<tspan x="20" y="80"><tspan fill="#d4d4d4">15:28:26  </tspan><tspan fill="#b48ead">skill</tspan><tspan fill="#d4d4d4">     verification-before-completion  </tspan><tspan fill="#7a7a7a">superpowers</tspan></tspan>
+<tspan x="20" y="102"><tspan fill="#d4d4d4">15:28:34  </tspan><tspan fill="#5fafa0">MCP</tspan><tspan fill="#d4d4d4">       query-docs ×2                   </tspan><tspan fill="#7a7a7a">context7</tspan><tspan fill="#d4d4d4">     3.2s</tspan></tspan>
+<tspan x="20" y="124"><tspan fill="#d4d4d4">15:28:43  </tspan><tspan fill="#d8a05a">subagent</tspan><tspan fill="#d4d4d4">  Explore                         </tspan><tspan fill="#7a7a7a">built-in</tspan><tspan fill="#d4d4d4">     7.7s</tspan></tspan>
+<tspan x="20" y="146"><tspan fill="#6c6c6c">          ├─ </tspan><tspan fill="#d4d4d4">15:28:46  </tspan><tspan fill="#b48ead">skill</tspan><tspan fill="#d4d4d4">  using-superpowers   </tspan><tspan fill="#7a7a7a">superpowers</tspan></tspan>
+<tspan x="20" y="168"><tspan fill="#6c6c6c">          └─ </tspan><tspan fill="#d4d4d4">15:28:48  </tspan><tspan fill="#5fafa0">MCP</tspan><tspan fill="#d4d4d4">    resolve-library-id  </tspan><tspan fill="#7a7a7a">context7</tspan><tspan fill="#d4d4d4">     1.5s</tspan></tspan>
+<tspan x="20" y="190"><tspan fill="#d4d4d4">15:28:56  </tspan><tspan fill="#5fafa0">MCP</tspan><tspan fill="#d4d4d4">       get_issue                       </tspan><tspan fill="#7a7a7a">github</tspan><tspan fill="#d4d4d4">       </tspan><tspan fill="#e06c75">✗</tspan><tspan fill="#d4d4d4"> 0.4s</tspan></tspan>
+</text>
+</svg>

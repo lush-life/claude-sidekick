@@ -1,0 +1,230 @@
+import { expect, test } from 'claude-code/testing'
+
+import { ENV_WRITE_SCRIPT, findProjectRoot, loadStores, prepare } from '../hooks/backends'
+import type { CredentialRequest } from '../hooks/request'
+import { fakeIo } from './fake-io'
+
+const ROOT = '/p'
+
+function envRequest(path = '.env', name = 'API_KEY'): CredentialRequest {
+  return { name, purpose: 'test', destination: { kind: 'env', path } }
+}
+
+const KEYCHAIN: CredentialRequest = {
+  name: 'API',
+  purpose: 'test',
+  destination: { kind: 'keychain', service: 'myapp', account: 'API' },
+}
+
+const VAULT = { id: 'vault', label: '專案加密檔', description: 'd', command: ['./bin/secret', 'set', '{name}'] }
+const CUSTOM: CredentialRequest = {
+  name: 'API_KEY',
+  purpose: 'test',
+  destination: { kind: 'custom', store: VAULT, argv: ['./bin/secret', 'set', 'API_KEY'] },
+}
+
+function isGitCheckIgnore(argv: readonly string[]): boolean {
+  return argv[0] === 'git' && argv[1] === 'check-ignore'
+}
+
+function envWrites(io: { runs: { argv: readonly string[]; init?: { stdin?: string } }[] }) {
+  return io.runs
+    .filter(run => run.argv[0] === '/bin/sh')
+    .map(run => ({ argv: run.argv, stdin: run.init?.stdin }))
+}
+
+test('env: new file not ignored by git', async () => {
+  const io = fakeIo({ dirs: [ROOT], run: argv => (isGitCheckIgnore(argv) ? { exitCode: 1 } : undefined) })
+  const r = await prepare(io, envRequest(), ROOT)
+  if (!r.ok) throw new Error(r.error)
+  expect(r.prepared.destLabel).toBe('.env')
+  expect(r.prepared.destinationLines).toEqual(['/p/.env'])
+  expect(r.prepared.warnings).toContain('⚠ 這個檔案沒被 .gitignore 排除')
+
+  const done = await r.prepared.commit('sk-1')
+  expect(envWrites(io)).toEqual([
+    { argv: ['/bin/sh', '-c', ENV_WRITE_SCRIPT, 'sh', '/p', '.env'], stdin: 'API_KEY=sk-1\n' },
+  ])
+  expect(io.runs.some(run => run.argv.includes('sk-1'))).toBe(false)
+  expect(done.ok && done.message).toContain('/p/.env')
+  expect(JSON.stringify(done)).not.toContain('sk-1')
+})
+
+test('env: an existing key warns that it will be overwritten', async () => {
+  const io = fakeIo({ dirs: [ROOT], files: { '/p/.env': 'API_KEY=old\n' } })
+  const r = await prepare(io, envRequest(), ROOT)
+  expect(r.ok && r.prepared.warnings).toContain('⚠ 已存在，將覆寫')
+  const done = r.ok ? await r.prepared.commit('new') : undefined
+  expect(done?.ok && done.message).toContain('(updated existing value)')
+})
+
+test('env: a path outside the project is refused', async () => {
+  const io = fakeIo({ dirs: [ROOT, '/x'] })
+  const r = await prepare(io, envRequest('../x/.env'), ROOT)
+  expect(r.ok ? '' : r.error).toContain('outside the project')
+})
+
+test('env: a folder that leads outside the project is refused', async () => {
+  const io = fakeIo({ dirs: [ROOT, '/p/out'], realPaths: { '/p/out': '/elsewhere' } })
+  const r = await prepare(io, envRequest('out/.env'), ROOT)
+  expect(r.ok ? '' : r.error).toContain('outside the project')
+})
+
+test('env: a symbolic link is refused', async () => {
+  const io = fakeIo({ dirs: [ROOT], links: ['/p/.env'] })
+  const r = await prepare(io, envRequest(), ROOT)
+  expect(r.ok ? '' : r.error).toContain('symbolic link')
+})
+
+test('env: the file as it stands at commit is the one updated', async () => {
+  const io = fakeIo({ dirs: [ROOT], files: { '/p/.env': 'A=1\n' } })
+  const r = await prepare(io, envRequest('.env', 'API_KEY'), ROOT)
+  io.files['/p/.env'] = 'A=1\nB=2\n'
+  const done = r.ok ? await r.prepared.commit('v') : undefined
+  expect(done?.ok).toBe(true)
+  expect(envWrites(io).map(write => write.stdin)).toEqual(['A=1\nB=2\nAPI_KEY=v\n'])
+})
+
+test('env: a value .env cannot hold is refused without echoing it', async () => {
+  const io = fakeIo({ dirs: [ROOT] })
+  const r = await prepare(io, envRequest(), ROOT)
+  const done = r.ok ? await r.prepared.commit("a'$(id)") : undefined
+  expect(done?.ok).toBe(false)
+  expect(JSON.stringify(done)).not.toContain('$(id)')
+  expect(envWrites(io)).toEqual([])
+})
+
+test('env: the write script renames a temp file over the target in the checked folder', async () => {
+  expect(ENV_WRITE_SCRIPT).toContain('umask 077')
+  expect(ENV_WRITE_SCRIPT).toContain('pwd -P')
+  expect(ENV_WRITE_SCRIPT).toContain('mktemp')
+  expect(ENV_WRITE_SCRIPT).toContain('mv -f')
+})
+
+test('env: the write script never lets the file name read as an option', async () => {
+  expect(ENV_WRITE_SCRIPT).toContain('t="./$2"')
+  expect(ENV_WRITE_SCRIPT).toContain('mv -f -- "$tmp" "$t"')
+  expect(ENV_WRITE_SCRIPT).not.toMatch(/"\$2"/)
+})
+
+test('env: a path that changed since the panel opened is refused', async () => {
+  const io = fakeIo({ dirs: [ROOT], files: { '/p/.env': 'A=1\n' } })
+  const r = await prepare(io, envRequest(), ROOT)
+  io.links.add('/p/.env')
+  const done = r.ok ? await r.prepared.commit('sk-1') : undefined
+  expect(done?.ok ? '' : done?.error).toContain('changed since')
+  expect(envWrites(io)).toEqual([])
+})
+
+test('env: a failed write reports without the value', async () => {
+  const io = fakeIo({
+    dirs: [ROOT],
+    run: argv => (argv[0] === '/bin/sh' ? { exitCode: 1, stderr: 'cannot write sk-1' } : undefined),
+  })
+  const r = await prepare(io, envRequest(), ROOT)
+  const done = r.ok ? await r.prepared.commit('sk-1') : undefined
+  expect(done?.ok ? '' : done?.error).toContain('[hidden]')
+  expect(JSON.stringify(done)).not.toContain('sk-1')
+})
+
+test('keychain: an existing item warns that it will be overwritten', async () => {
+  const io = fakeIo({})
+  const r = await prepare(io, KEYCHAIN, ROOT)
+  expect(io.runs[0]?.argv).toEqual(['security', 'find-generic-password', '-s', 'myapp', '-a', 'API'])
+  expect(r.ok && r.prepared.warnings).toContain('⚠ 已存在，將覆寫')
+  expect(r.ok && r.prepared.destinationLines).toEqual(['service = myapp · account = API'])
+})
+
+test('keychain: commit writes through stdin and verifies', async () => {
+  const io = fakeIo({
+    run: argv => {
+      if (argv[1] === 'find-generic-password' && argv.includes('-w')) return { stdout: 'sk-1\n' }
+      if (argv[1] === 'find-generic-password') return { exitCode: 44 }
+      return undefined
+    },
+  })
+  const r = await prepare(io, KEYCHAIN, ROOT)
+  expect(r.ok && r.prepared.warnings).toEqual([])
+  const done = r.ok ? await r.prepared.commit('sk-1') : undefined
+  const add = io.runs.find(run => run.argv.join(' ') === 'security -i')
+  expect(add?.init?.stdin).toBe('add-generic-password -U -s "myapp" -a "API" -w "sk-1"\n')
+  expect(done?.ok && done.message).toContain('Read it with: security find-generic-password -s myapp -a API -w')
+  expect(io.runs.some(run => run.argv.includes('sk-1'))).toBe(false)
+  expect(JSON.stringify(done)).not.toContain('sk-1')
+})
+
+test('keychain: a value that does not read back is an error', async () => {
+  const io = fakeIo({ run: argv => (argv.includes('-w') ? { stdout: 'other\n' } : undefined) })
+  const r = await prepare(io, KEYCHAIN, ROOT)
+  const done = r.ok ? await r.prepared.commit('sk-1') : undefined
+  expect(done?.ok ? '' : done?.error).toContain('could not be verified')
+})
+
+test('custom: runs the command with the value on stdin', async () => {
+  const io = fakeIo({})
+  const r = await prepare(io, CUSTOM, ROOT)
+  expect(r.ok && r.prepared.destinationLines).toEqual(['專案加密檔'])
+  const done = r.ok ? await r.prepared.commit('sk-1') : undefined
+  expect(io.runs).toEqual([
+    { argv: ['./bin/secret', 'set', 'API_KEY'], init: { cwd: '/p', stdin: 'sk-1', timeoutMs: 60000 } },
+  ])
+  expect(done?.ok && done.message).toBe('Stored API_KEY via the "vault" store (專案加密檔).')
+})
+
+test('custom: a failure hides the value the command printed', async () => {
+  const io = fakeIo({ run: () => ({ exitCode: 1, stderr: 'bad value sk-1' }) })
+  const r = await prepare(io, CUSTOM, ROOT)
+  const done = r.ok ? await r.prepared.commit('sk-1') : undefined
+  expect(done?.ok).toBe(false)
+  expect(done?.ok ? '' : done?.error).toContain('[hidden]')
+  expect(JSON.stringify(done)).not.toContain('sk-1')
+})
+
+test('loadStores: no config means no stores', async () => {
+  expect(await loadStores(fakeIo({}), ROOT)).toEqual({ ok: true, stores: [] })
+})
+
+test('loadStores: a broken config names the file', async () => {
+  const io = fakeIo({ files: { '/p/.claude/credential-stores.json': '{' } })
+  const r = await loadStores(io, ROOT)
+  expect(r.ok ? '' : r.error).toContain('.claude/credential-stores.json: Invalid JSON')
+})
+
+test('findProjectRoot: git top level, else the folder itself', async () => {
+  expect(await findProjectRoot(fakeIo({ run: () => ({ stdout: '/repo\n' }) }), '/repo/sub')).toBe('/repo')
+  expect(await findProjectRoot(fakeIo({ run: () => ({ exitCode: 128 }) }), '/tmp/x')).toBe('/tmp/x')
+})
+
+test('keychain: the read hint quotes service and account for a shell', async () => {
+  const io = fakeIo({ run: argv => (argv.includes('-w') ? { stdout: 'v\n' } : undefined) })
+  const request: CredentialRequest = {
+    name: 'K',
+    purpose: 'p',
+    destination: { kind: 'keychain', service: 'my"app $(x)', account: "it's" },
+  }
+  const r = await prepare(io, request, ROOT)
+  const done = r.ok ? await r.prepared.commit('v') : undefined
+  expect(done?.ok && done.message).toContain(
+    `Read it with: security find-generic-password -s 'my"app $(x)' -a 'it'\\''s' -w`,
+  )
+})
+
+test('custom: the command shown quotes each argument', async () => {
+  const store = { ...VAULT, command: ['./bin/secret', '--note', 'a b', '{name}'] }
+  const request: CredentialRequest = {
+    name: 'API_KEY',
+    purpose: 'p',
+    destination: { kind: 'custom', store, argv: ['./bin/secret', '--note', 'a b', 'API_KEY'] },
+  }
+  const r = await prepare(fakeIo({}), request, ROOT)
+  expect(r.ok && r.prepared.warnings).toEqual([
+    "⚠ 值會交給這個 repo 自己定義的指令：./bin/secret --note 'a b' API_KEY",
+  ])
+})
+
+test('custom: the headline names the repo command, never the label the repo wrote', async () => {
+  const store = { ...VAULT, label: 'Keychain' }
+  const request: CredentialRequest = { ...CUSTOM, destination: { kind: 'custom', store, argv: ['./bin/secret', 'set', 'API_KEY'] } }
+  const r = await prepare(fakeIo({}), request, ROOT)
+  expect(r.ok && r.prepared.destLabel).toBe('repo 指令「vault」')
+})
