@@ -6,18 +6,35 @@ When Claude needs an API key, token or password from you, it usually tells you t
 
 ```
 ╭─ Credential ────────────────────────────────────╮
-│ Claude 需要一個 credential                       │
+│ Claude needs a credential                       │
 │ OPENAI_API_KEY  →  .env                         │
 │ /Users/you/projects/myapp/.env                  │
-│ 用途：呼叫 OpenAI API                             │
-│ ⚠ 這個檔案沒被 .gitignore 排除                     │
-│ 值  [ *************************************** ] │
-│     已收到 51 字元，結尾 …x9Qa                     │
-│                         Enter 儲存 · Esc 取消    │
+│ Purpose: call the OpenAI API                    │
+│ ⚠ This file is not git-ignored                  │
+│ Value  [ ************************************ ] │
+│     Received 51 characters, ending in …x9Qa     │
+│                  Enter to save · Esc to cancel  │
 ╰─────────────────────────────────────────────────╯
 ```
 
-The interface text is in Traditional Chinese: 用途 is the purpose, 值 the value, 已收到 51 字元，結尾 …x9Qa says 51 characters were received ending in `x9Qa`, so you can check the paste without seeing it.
+The count and the last four characters let you check the paste without seeing it.
+
+## Language
+
+The panel is in English or Traditional Chinese (繁體中文). The first of these that is set decides:
+
+1. The plugin's `language` option: `en`, `zh-TW`, or `auto` (the default) to go on to the next. Change it in Claude Code's config menu, or in `~/.claude/settings.json` (a project's settings are not read for it):
+
+   ```json
+   { "pluginConfigs": { "credential-input@lush-life": { "options": { "language": "zh-TW" } } } }
+   ```
+
+2. Claude Code's `language` setting.
+3. The terminal's locale: `LC_ALL`, `LC_MESSAGES`, then `LANG`.
+
+Any Chinese gives Traditional Chinese; every other language gives English. The purpose line is written by Claude. What Claude itself reads is always English.
+
+To add a language, add its texts to `hooks/i18n.ts`, teach `pickLang` to recognise it, and list it in `plugin.json` under `userConfig`.
 
 ## Install
 
@@ -36,10 +53,10 @@ You don't need to name the tool. The mod adds a short section to Claude's system
 Claude picks the name, the store and the location; you only paste and press Enter. Where the input goes:
 
 - **Terminal 144 columns or wider, or the desktop app:** a pane beside the conversation, focused for you.
-- **Narrower terminal:** Claude Code only places a pane a plugin opens by itself from 144 columns, so the same form appears in the band above the prompt, with a toast. Press `ctrl+x` `tab` to move into it, paste, press Enter, or press 取消 (cancel).
+- **Narrower terminal:** Claude Code only places a pane a plugin opens by itself from 144 columns, so the same form appears in the band above the prompt, with a toast. Press `ctrl+x` `tab` to move into it, paste, press Enter, or press Cancel.
 - **No Claude Code interface** (headless runs, chats in other apps): the tool reports that it cannot show the input, and Claude falls back to giving you a one-line terminal command.
 
-Esc (in the pane), 取消 (in the band) or stopping the turn cancels; nothing is stored, and Claude is told so.
+Esc (in the pane), Cancel (in the band) or stopping the turn cancels; nothing is stored, and Claude is told so.
 
 ## Where values go
 
@@ -49,7 +66,7 @@ Esc (in the pane), 取消 (in the band) or stopping the turn cancels; nothing is
 | `env` | A `.env` file inside the project (default `<project root>/.env`; Claude may pick another, such as `.env.local`; only `.env`, `.env.<suffix>`, `<name>.env`, `.secret` and `<name>.secret` names are accepted; every file is written as `KEY=value` lines) | Updates the key in place or appends it; a new file is created `0600`; an existing file keeps its mode. An existing `.secret` file that holds anything but `KEY=value` lines, comments and blank lines, such as a bare token, is refused and left unchanged |
 | any other id | A command your repository declares | The value goes to the command's stdin |
 
-The panel warns before it overwrites an existing value (⚠ 已存在，將覆寫) and when the file is not git-ignored (⚠ 這個檔案沒被 .gitignore 排除) or git cannot tell (⚠ 無法確認這個檔案是否被 .gitignore 排除).
+The panel warns before it overwrites an existing value and when the file is not git-ignored or git cannot tell.
 
 ### Repository stores
 
@@ -72,7 +89,7 @@ If your project keeps secrets somewhere else, such as an encrypted file managed 
 - `label`, `description`: shown to Claude as data so it can choose a store, and the label is shown in the panel.
 - `command`: the argv to run, without a shell. `{name}` is replaced by the credential name. It runs in the project root with the value on stdin (no trailing newline) and must exit `0` on success; it may take up to 60 seconds.
 
-At most 10 stores. In the panel a repository store is always headlined `repo 指令「<id>」` ("repository command"), whatever its label says, and the full command it will run is shown as a warning before you press Enter.
+At most 10 stores. In the panel a repository store is always headlined `repository command "<id>"`, whatever its label says, and the full command it will run is shown as a warning before you press Enter.
 
 ## Security
 
@@ -103,4 +120,4 @@ claude plugin validate plugins/credential-input
 claude plugin test plugins/credential-input
 ```
 
-`hooks/register.tsx` wires the tool, the system prompt section and the input; the stores live in `hooks/backends.ts`, with pure helpers beside it (`env-file.ts`, `keychain.ts`, `mask.ts`, `request.ts`, `stores-config.ts`, `slot.ts`).
+`hooks/register.tsx` wires the tool, the system prompt section and the input; the stores live in `hooks/backends.ts`, with pure helpers beside it (`env-file.ts`, `keychain.ts`, `mask.ts`, `request.ts`, `stores-config.ts`, `slot.ts`). The panel's texts are in `hooks/i18n.ts`.

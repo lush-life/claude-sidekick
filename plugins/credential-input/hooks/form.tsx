@@ -1,5 +1,7 @@
 import type { ElementTable } from 'claude-code'
 
+import type { Messages } from './i18n'
+
 /** What the panel shows; the value itself is never here, only its mask. */
 export type FormView = {
   nameLine: string
@@ -18,6 +20,7 @@ export type FormView = {
 export function renderForm(
   els: ElementTable,
   view: FormView,
+  t: Messages,
   onInput: (value: string) => void,
   onSubmit: () => void,
   onCancel?: () => void,
@@ -26,19 +29,19 @@ export function renderForm(
 
   return (
     <Box flexDirection="column">
-      <Text bold>Claude 需要一個 credential</Text>
+      <Text bold>{t.title}</Text>
       <Text>{view.nameLine}</Text>
       {view.destinationLines.map(line => (
         <Text dimColor>{line}</Text>
       ))}
-      <Text>用途：{view.purpose}</Text>
+      <Text>{t.purpose(view.purpose)}</Text>
       {view.warnings.map(warning => (
         <Text color="warning">{warning}</Text>
       ))}
       <Input
         key="value"
-        label="值"
-        placeholder="貼上後按 Enter"
+        label={t.valueLabel}
+        placeholder={t.valuePlaceholder}
         autoFocus
         value={view.shown}
         onInput={value => onInput(value)}
@@ -49,7 +52,7 @@ export function renderForm(
         <Text color="warning">{notice}</Text>
       ))}
       <Text dimColor>{view.footer}</Text>
-      {onCancel !== undefined && <Button key="cancel" label="取消" onPress={() => onCancel()} />}
+      {onCancel !== undefined && <Button key="cancel" label={t.cancel} onPress={() => onCancel()} />}
     </Box>
   )
 }

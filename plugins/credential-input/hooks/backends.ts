@@ -1,6 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { firstForeignLine, hasEnvKey, upsertEnv } from './env-file'
+import type { Messages } from './i18n'
 import { keychainAddCommand } from './keychain'
 import type { CredentialRequest, Destination } from './request'
 import { scrubSecret } from './scrub'
@@ -55,9 +56,6 @@ export const ENV_WRITE_SCRIPT = [
   'mv -f -- "$tmp" "$t" || exit 5',
   'trap - EXIT',
 ].join('\n')
-const OVERWRITE = '⚠ 已存在，將覆寫'
-const NOT_IGNORED = '⚠ 這個檔案沒被 .gitignore 排除'
-const IGNORE_UNKNOWN = '⚠ 無法確認這個檔案是否被 .gitignore 排除'
 /** `.env`, `.env.<suffix>`, `<name>.env`, `.secret` and `<name>.secret`. */
 const ENV_FILE_NAME = /^(\.env(\.[\w-]+)*|[\w-][\w.-]*\.env|([\w-][\w.-]*)?\.secret)$/
 /**
@@ -208,16 +206,16 @@ function foreignContent(real: string, content: string | null): string | null {
 }
 
 /** The warning for a file git may pick up; none when it is ignored or in no repository. */
-async function ignoreWarning(io: Io, real: string): Promise<string[]> {
+async function ignoreWarning(io: Io, real: string, t: Messages): Promise<string[]> {
   const ignore = await io.run([...GIT_CHECK_IGNORE, real], { cwd: dirname(real) }).catch(() => undefined)
   if (ignore?.exitCode === 0 || /not a git repository/.test(ignore?.stderr ?? '')) {
     return []
   }
 
-  return [ignore?.exitCode === 1 ? NOT_IGNORED : IGNORE_UNKNOWN]
+  return [ignore?.exitCode === 1 ? t.notIgnored : t.ignoreUnknown]
 }
 
-async function prepareEnv(io: Io, request: CredentialRequest, path: string, root: string): Promise<PrepareResult> {
+async function prepareEnv(io: Io, request: CredentialRequest, path: string, root: string, t: Messages): Promise<PrepareResult> {
   const placed = await placeEnvFile(io, path, root)
   if (!placed.ok) {
     return placed
@@ -230,8 +228,8 @@ async function prepareEnv(io: Io, request: CredentialRequest, path: string, root
   }
   const existed = current !== null && hasEnvKey(current, request.name)
   const warnings = [
-    ...(await ignoreWarning(io, real)),
-    ...(existed ? [OVERWRITE] : []),
+    ...(await ignoreWarning(io, real, t)),
+    ...(existed ? [t.overwrite] : []),
   ]
 
   const commit = async (secret: string): Promise<CommitResult> => {
@@ -276,6 +274,7 @@ async function prepareKeychain(
   request: CredentialRequest,
   service: string,
   account: string,
+  t: Messages,
 ): Promise<PrepareResult> {
   const find = ['security', 'find-generic-password', '-s', service, '-a', account]
   const found = await io.run(find).catch(() => undefined)
@@ -308,13 +307,20 @@ async function prepareKeychain(
     prepared: {
       destLabel: 'Keychain',
       destinationLines: [`service = ${service} · account = ${account}`],
-      warnings: existed ? [OVERWRITE] : [],
+      warnings: existed ? [t.overwrite] : [],
       commit,
     },
   }
 }
 
-function prepareCustom(io: Io, request: CredentialRequest, store: CustomStore, argv: string[], root: string): PrepareResult {
+function prepareCustom(
+  io: Io,
+  request: CredentialRequest,
+  store: CustomStore,
+  argv: string[],
+  root: string,
+  t: Messages,
+): PrepareResult {
   const commit = async (secret: string): Promise<CommitResult> => {
     try {
       const ran = await io.run(argv, { cwd: root, stdin: secret, timeoutMs: CUSTOM_TIMEOUT_MS })
@@ -336,23 +342,23 @@ function prepareCustom(io: Io, request: CredentialRequest, store: CustomStore, a
     ok: true,
     prepared: {
       // The headline is fixed text: the label is the repository's, so it may pose as a built-in store.
-      destLabel: `repo 指令「${store.id}」`,
+      destLabel: t.repoCommand(store.id),
       destinationLines: [store.label],
-      warnings: [`⚠ 值會交給這個 repo 自己定義的指令：${argv.map(shellQuote).join(' ')}`],
+      warnings: [t.repoCommandWarning(argv.map(shellQuote).join(' '))],
       commit,
     },
   }
 }
 
-/** Checks the destination and says what the panel shows; nothing is written until `commit`. */
-export async function prepare(io: Io, request: CredentialRequest, root: string): Promise<PrepareResult> {
+/** Checks the destination and says, in `t`'s language, what the panel shows; nothing is written until `commit`. */
+export async function prepare(io: Io, request: CredentialRequest, root: string, t: Messages): Promise<PrepareResult> {
   const destination: Destination = request.destination
   switch (destination.kind) {
     case 'env':
-      return prepareEnv(io, request, destination.path, root)
+      return prepareEnv(io, request, destination.path, root, t)
     case 'keychain':
-      return prepareKeychain(io, request, destination.service, destination.account)
+      return prepareKeychain(io, request, destination.service, destination.account, t)
     case 'custom':
-      return prepareCustom(io, request, destination.store, destination.argv, root)
+      return prepareCustom(io, request, destination.store, destination.argv, root, t)
   }
 }

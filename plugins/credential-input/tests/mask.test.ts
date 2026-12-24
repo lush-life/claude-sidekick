@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
+import { MESSAGES } from '../hooks/i18n'
 import { applyInput, EMPTY_MASK, maskSummary } from '../hooks/mask'
 
 const s = applyInput(EMPTY_MASK, 'sk-abcdefgh1234')
@@ -54,11 +55,17 @@ test('a paste after a line-break refusal is taken alone', async () => {
 })
 
 test('maskSummary', async () => {
-  expect(maskSummary(s)).toBe('已收到 15 字元，結尾 …1234')
-  expect(maskSummary(applyInput(EMPTY_MASK, 'short'))).toBe('已收到 5 字元')
-  expect(maskSummary(EMPTY_MASK)).toBe('')
-  expect(maskSummary({ real: '', shown: '', reset: 'edit' })).toBe(
-    '無法判斷修改位置，請重新貼上',
-  )
-  expect(maskSummary({ real: '', shown: '', reset: 'line-break' })).toBe('只能存單行的值：貼上的內容有換行，請重新貼上')
+  const t = MESSAGES.en
+  expect(maskSummary(s, t)).toBe('Received 15 characters, ending in …1234')
+  expect(maskSummary(applyInput(EMPTY_MASK, 'short'), t)).toBe('Received 5 characters')
+  expect(maskSummary(applyInput(EMPTY_MASK, 'x'), t)).toBe('Received 1 character')
+  expect(maskSummary(EMPTY_MASK, t)).toBe('')
+  expect(maskSummary({ real: '', shown: '', reset: 'edit' }, t)).toBe(t.editRefused)
+  expect(maskSummary({ real: '', shown: '', reset: 'line-break' }, t)).toBe(t.lineBreakRefused)
+})
+
+test('maskSummary in Traditional Chinese', async () => {
+  const t = MESSAGES['zh-TW']
+  expect(maskSummary(s, t)).toBe('已收到 15 字元，結尾 …1234')
+  expect(maskSummary(applyInput(EMPTY_MASK, 'short'), t)).toBe('已收到 5 字元')
 })

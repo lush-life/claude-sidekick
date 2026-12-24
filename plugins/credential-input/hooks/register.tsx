@@ -2,6 +2,7 @@ import type { ElementTable, EngineInterface, Register } from 'claude-code'
 
 import { findProjectRoot, ioFrom, loadStores, type Prepared, prepare } from './backends'
 import { renderForm } from './form'
+import { MESSAGES, type Messages, pickLang } from './i18n'
 import { cancelsOnClose } from './lifecycle'
 import { applyInput, EMPTY_MASK, type MaskState, maskSummary } from './mask'
 import { BUSY, CANCELLED, CANNOT_DISPLAY, POLICY_ID, policyText, TOOL_SPEC } from './policy'
@@ -10,16 +11,14 @@ import { createSlot, type Ticket } from './slot'
 import type { CustomStore } from './stores-config'
 
 const PANE = 'credential-input'
-const FOCUS_HINT = '按 ctrl+x tab 移到這裡輸入'
-const BAND_HINT = '有一個 credential 等你輸入：按 ctrl+x tab 移到輸入框上方'
-const EMPTY_SUBMIT = '還沒有貼上值'
-const MULTILINE_SUBMIT = '有換行的值不能存：請貼上單行的值'
 
 /** The request the panel is showing. The value lives only in `mask.real`, in memory. */
 type Pending = {
   ticket: Ticket
   request: CredentialRequest
   prepared: Prepared
+  /** The panel's texts, in the language picked when the request was made. */
+  t: Messages
   mask: MaskState
   /** Shown in the pane, since the pane holds toasts while it is open. */
   notice: string
@@ -50,8 +49,21 @@ async function holdWhile($: EngineInterface, until: Promise<unknown>): Promise<v
   await held
 }
 
+/** The panel's texts in the person's language; English when nothing says which. */
+async function messagesFor($: EngineInterface, option: unknown): Promise<Messages> {
+  const setting = await $.settings.read({ key: 'language' }).catch(() => undefined)
+  // The order POSIX gives them; an empty one counts as unset.
+  const locale =
+    (await $.env.get('LC_ALL').catch(() => undefined)) ||
+    (await $.env.get('LC_MESSAGES').catch(() => undefined)) ||
+    (await $.env.get('LANG').catch(() => undefined))
+
+  return MESSAGES[pickLang({ option, setting, locale })]
+}
+
 /** The form for the waiting request, in the pane or the band; the value itself is never drawn. */
 function drawForm($: EngineInterface, els: ElementTable, current: Pending, isFocused: boolean, isCurrent: () => boolean) {
+  const { t } = current
   const view = {
     nameLine: `${current.request.name}  →  ${current.prepared.destLabel}`,
     destinationLines: current.prepared.destinationLines,
@@ -59,13 +71,13 @@ function drawForm($: EngineInterface, els: ElementTable, current: Pending, isFoc
     warnings: current.prepared.warnings,
     shown: current.mask.shown,
     // A refusal is a warning, not the dim count.
-    summary: current.mask.reset === null ? maskSummary(current.mask) : '',
+    summary: current.mask.reset === null ? maskSummary(current.mask, t) : '',
     notices: [
-      ...(isFocused ? [] : [FOCUS_HINT]),
-      ...(current.mask.reset === null ? [] : [maskSummary(current.mask)]),
+      ...(isFocused ? [] : [t.focusHint]),
+      ...(current.mask.reset === null ? [] : [maskSummary(current.mask, t)]),
       ...(current.notice === '' ? [] : [current.notice]),
     ],
-    footer: current.site === 'pane' ? 'Enter 儲存 · Esc 取消' : 'Enter 儲存',
+    footer: current.site === 'pane' ? t.footerPane : t.footerBand,
   }
   const onInput = (value: string) => {
     if (!isCurrent()) return
@@ -78,13 +90,13 @@ function drawForm($: EngineInterface, els: ElementTable, current: Pending, isFoc
     if (current.mask.reset === 'line-break') {
       // The stars only covered the refused paste: clear them and say why nothing was stored.
       current.mask = EMPTY_MASK
-      current.notice = MULTILINE_SUBMIT
+      current.notice = t.multilineSubmit
       $.ui.invalidate('ui.render')
       return
     }
     const secret = current.mask.real
     if (secret === '') {
-      current.notice = EMPTY_SUBMIT
+      current.notice = t.emptySubmit
       $.ui.invalidate('ui.render')
       return
     }
@@ -98,10 +110,10 @@ function drawForm($: EngineInterface, els: ElementTable, current: Pending, isFoc
   }
   const onCancel = current.site === 'band' ? () => void current.ticket.cancel() : undefined
 
-  return renderForm(els, view, onInput, () => void onSubmit(), onCancel)
+  return renderForm(els, view, t, onInput, () => void onSubmit(), onCancel)
 }
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
   // The session's working folder; set again by each session.start (a reload included).
   let cwd = '.'
   // One request at a time: taken before the first await, freed after the pane is closed.
@@ -162,7 +174,8 @@ export const register: Register = on => {
       if (!parsed.ok) {
         return { deny: parsed.error }
       }
-      const prepared = await prepare(io, parsed.request, root).catch(err => ({
+      const t = await messagesFor($, options.language)
+      const prepared = await prepare(io, parsed.request, root, t).catch(err => ({
         ok: false as const,
         error: `Could not check the destination: ${(err as Error).message}`,
       }))
@@ -174,7 +187,7 @@ export const register: Register = on => {
         return answer(CANCELLED)
       }
 
-      pending = { ticket, request: parsed.request, prepared: prepared.prepared, mask: EMPTY_MASK, notice: '', site: 'pane' }
+      pending = { ticket, request: parsed.request, prepared: prepared.prepared, t, mask: EMPTY_MASK, notice: '', site: 'pane' }
       const opened = await $.ui.open({ id: PANE, title: 'Credential', focus: true, closeOnEscape: true, holdToasts: true })
       isOpen = true
       if (opened.isPlaced) {
@@ -185,7 +198,7 @@ export const register: Register = on => {
         await $.ui.close({ id: PANE }).catch(() => undefined)
         isOpen = false
         pending.site = 'band'
-        $.ui.toast(BAND_HINT)
+        $.ui.toast(t.bandHint)
         $.ui.invalidate('ui.render')
       }
 
@@ -220,7 +233,8 @@ export const register: Register = on => {
     const current = pending
     if (current === null || current.site !== 'pane') {
       const { Text } = els
-      return <Text dimColor>沒有待輸入的 credential</Text>
+      const t = await messagesFor($, options.language)
+      return <Text dimColor>{t.nothingPending}</Text>
     }
 
     return drawForm($, els, current, e.props.isFocused, () => pending === current)

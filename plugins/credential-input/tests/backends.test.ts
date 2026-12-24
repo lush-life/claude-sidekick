@@ -1,10 +1,13 @@
 import { expect, test } from 'claude-code/testing'
 
-import { ENV_WRITE_SCRIPT, findProjectRoot, loadStores, prepare } from '../hooks/backends'
+import { ENV_WRITE_SCRIPT, findProjectRoot, type Io, loadStores, prepare as prepareIn } from '../hooks/backends'
+import { MESSAGES } from '../hooks/i18n'
 import type { CredentialRequest } from '../hooks/request'
 import { fakeIo } from './fake-io'
 
 const ROOT = '/p'
+
+const prepare = (io: Io, request: CredentialRequest, root: string) => prepareIn(io, request, root, MESSAGES.en)
 
 function envRequest(path = '.env', name = 'API_KEY'): CredentialRequest {
   return { name, purpose: 'test', destination: { kind: 'env', path } }
@@ -39,7 +42,7 @@ test('env: new file not ignored by git', async () => {
   if (!r.ok) throw new Error(r.error)
   expect(r.prepared.destLabel).toBe('.env')
   expect(r.prepared.destinationLines).toEqual(['/p/.env'])
-  expect(r.prepared.warnings).toContain('⚠ 這個檔案沒被 .gitignore 排除')
+  expect(r.prepared.warnings).toContain('⚠ This file is not git-ignored')
 
   const done = await r.prepared.commit('sk-1')
   expect(envWrites(io)).toEqual([
@@ -143,7 +146,7 @@ test('env: an ignore check that fails warns, except outside git', async () => {
     return r.ok ? r.prepared.warnings : [r.error]
   }
   expect(await warningsFor('fatal: detected dubious ownership in repository')).toEqual([
-    '⚠ 無法確認這個檔案是否被 .gitignore 排除',
+    '⚠ Cannot tell whether this file is git-ignored',
   ])
   expect(await warningsFor('fatal: not a git repository (or any of the parent directories): .git')).toEqual([])
 })
@@ -151,7 +154,7 @@ test('env: an ignore check that fails warns, except outside git', async () => {
 test('env: an existing key warns that it will be overwritten', async () => {
   const io = fakeIo({ dirs: [ROOT], files: { '/p/.env': 'API_KEY=old\n' } })
   const r = await prepare(io, envRequest(), ROOT)
-  expect(r.ok && r.prepared.warnings).toContain('⚠ 已存在，將覆寫')
+  expect(r.ok && r.prepared.warnings).toContain('⚠ Already exists and will be overwritten')
   const done = r.ok ? await r.prepared.commit('new') : undefined
   expect(done?.ok && done.message).toContain('(updated existing value)')
 })
@@ -229,7 +232,7 @@ test('keychain: an existing item warns that it will be overwritten', async () =>
   const io = fakeIo({})
   const r = await prepare(io, KEYCHAIN, ROOT)
   expect(io.runs[0]?.argv).toEqual(['security', 'find-generic-password', '-s', 'myapp', '-a', 'API'])
-  expect(r.ok && r.prepared.warnings).toContain('⚠ 已存在，將覆寫')
+  expect(r.ok && r.prepared.warnings).toContain('⚠ Already exists and will be overwritten')
   expect(r.ok && r.prepared.destinationLines).toEqual(['service = myapp · account = API'])
 })
 
@@ -316,7 +319,7 @@ test('custom: the command shown quotes each argument', async () => {
   }
   const r = await prepare(fakeIo({}), request, ROOT)
   expect(r.ok && r.prepared.warnings).toEqual([
-    "⚠ 值會交給這個 repo 自己定義的指令：./bin/secret --note 'a b' API_KEY",
+    "⚠ The value goes to a command this repository defines: ./bin/secret --note 'a b' API_KEY",
   ])
 })
 
@@ -324,5 +327,14 @@ test('custom: the headline names the repo command, never the label the repo wrot
   const store = { ...VAULT, label: 'Keychain' }
   const request: CredentialRequest = { ...CUSTOM, destination: { kind: 'custom', store, argv: ['./bin/secret', 'set', 'API_KEY'] } }
   const r = await prepare(fakeIo({}), request, ROOT)
-  expect(r.ok && r.prepared.destLabel).toBe('repo 指令「vault」')
+  expect(r.ok && r.prepared.destLabel).toBe('repository command "vault"')
+})
+
+test('the panel texts follow the language; what the model reads does not', async () => {
+  const io = fakeIo({ dirs: [ROOT], files: { '/p/.env': 'API_KEY=old\n' } })
+  const r = await prepareIn(io, envRequest(), ROOT, MESSAGES['zh-TW'])
+  if (!r.ok) throw new Error(r.error)
+  expect(r.prepared.warnings).toContain('⚠ 已存在，將覆寫')
+  const done = await r.prepared.commit('sk-1')
+  expect(done.ok && done.message).toBe('Stored API_KEY in /p/.env (updated existing value).')
 })
