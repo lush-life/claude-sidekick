@@ -57,6 +57,9 @@ export const ENV_WRITE_SCRIPT = [
 ].join('\n')
 const OVERWRITE = '⚠ 已存在，將覆寫'
 const NOT_IGNORED = '⚠ 這個檔案沒被 .gitignore 排除'
+const IGNORE_UNKNOWN = '⚠ 無法確認這個檔案是否被 .gitignore 排除'
+/** `.env`, `.env.<suffix>` and `<name>.env`. */
+const ENV_FILE_NAME = /^(\.env(\.[\w-]+)*|[\w-][\w.-]*\.env)$/
 const CUSTOM_TIMEOUT_MS = 60000
 const ERROR_LIMIT = 500
 
@@ -152,7 +155,7 @@ async function placeEnvFile(
   io: Io,
   path: string,
   root: string,
-): Promise<{ ok: true; real: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; real: string; label: string } | { ok: false; error: string }> {
   const rootReal = (await io.stat(root))?.realPath ?? root
   const abs = normalize(path.startsWith('/') ? path : `${root}/${path}`)
   const own = await io.stat(abs)
@@ -172,11 +175,27 @@ async function placeEnvFile(
     }
     real = `${(folder.realPath ?? dirname(abs)).replace(/\/$/, '')}/${basename(abs)}`
   }
-  if (!real.startsWith(`${rootReal.replace(/\/$/, '')}/`)) {
+  const prefix = `${rootReal.replace(/\/$/, '')}/`
+  if (!real.startsWith(prefix)) {
     return { ok: false, error: `${abs} is outside the project (${rootReal})` }
   }
+  const label = real.slice(prefix.length)
+  // Compared in lower case: `.GIT` is the same folder on a case-insensitive disk.
+  if (!ENV_FILE_NAME.test(basename(real)) || label.toLowerCase().split('/').includes('.git')) {
+    return { ok: false, error: `${abs} is not a .env file; use .env, .env.<suffix> or <name>.env` }
+  }
 
-  return { ok: true, real }
+  return { ok: true, real, label }
+}
+
+/** The warning for a file git may pick up; none when it is ignored or in no repository. */
+async function ignoreWarning(io: Io, real: string): Promise<string[]> {
+  const ignore = await io.run(['git', 'check-ignore', '-q', real], { cwd: dirname(real) }).catch(() => undefined)
+  if (ignore?.exitCode === 0 || /not a git repository/.test(ignore?.stderr ?? '')) {
+    return []
+  }
+
+  return [ignore?.exitCode === 1 ? NOT_IGNORED : IGNORE_UNKNOWN]
 }
 
 async function prepareEnv(io: Io, request: CredentialRequest, path: string, root: string): Promise<PrepareResult> {
@@ -184,12 +203,11 @@ async function prepareEnv(io: Io, request: CredentialRequest, path: string, root
   if (!placed.ok) {
     return placed
   }
-  const { real } = placed
+  const { real, label } = placed
   const current = await io.read(real)
   const existed = current !== null && hasEnvKey(current, request.name)
-  const ignore = await io.run(['git', 'check-ignore', '-q', real], { cwd: root }).catch(() => undefined)
   const warnings = [
-    ...(ignore?.exitCode === 1 ? [NOT_IGNORED] : []),
+    ...(await ignoreWarning(io, real)),
     ...(existed ? [OVERWRITE] : []),
   ]
 
@@ -223,7 +241,7 @@ async function prepareEnv(io: Io, request: CredentialRequest, path: string, root
     }
   }
 
-  return { ok: true, prepared: { destLabel: '.env', destinationLines: [real], warnings, commit } }
+  return { ok: true, prepared: { destLabel: label, destinationLines: [real], warnings, commit } }
 }
 
 async function prepareKeychain(

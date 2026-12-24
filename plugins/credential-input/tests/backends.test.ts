@@ -50,6 +50,44 @@ test('env: new file not ignored by git', async () => {
   expect(JSON.stringify(done)).not.toContain('sk-1')
 })
 
+test('env: only a .env file is accepted', async () => {
+  for (const path of ['package.json', '.npmrc', 'src/config.ts', '.environment', '.env.d/x', '.git/.env', 'sub/.GIT/.env']) {
+    const io = fakeIo({ dirs: [ROOT, '/p/src', '/p/.env.d', '/p/.git', '/p/sub/.GIT'] })
+    const r = await prepare(io, envRequest(path), ROOT)
+    expect(`${path}: ${r.ok ? 'accepted' : r.error}`).toContain('is not a .env file')
+  }
+  for (const path of ['.env', '.env.local', '.env.production.local', 'prod.env']) {
+    const r = await prepare(fakeIo({ dirs: [ROOT] }), envRequest(path), ROOT)
+    expect(`${path}: ${r.ok}`).toBe(`${path}: true`)
+  }
+})
+
+test('env: the headline names the file inside the project', async () => {
+  const r = await prepare(fakeIo({ dirs: [ROOT, '/p/apps/web'] }), envRequest('apps/web/.env.local'), ROOT)
+  expect(r.ok && r.prepared.destLabel).toBe('apps/web/.env.local')
+})
+
+test('env: git is asked from the folder of the file', async () => {
+  const io = fakeIo({ dirs: [ROOT, '/p/sub'] })
+  await prepare(io, envRequest('sub/.env'), ROOT)
+  expect(io.runs.find(run => isGitCheckIgnore(run.argv))?.init?.cwd).toBe('/p/sub')
+})
+
+test('env: an ignore check that fails warns, except outside git', async () => {
+  const warningsFor = async (stderr: string) => {
+    const io = fakeIo({
+      dirs: [ROOT],
+      run: argv => (isGitCheckIgnore(argv) ? { exitCode: 128, stderr } : undefined),
+    })
+    const r = await prepare(io, envRequest(), ROOT)
+    return r.ok ? r.prepared.warnings : [r.error]
+  }
+  expect(await warningsFor('fatal: detected dubious ownership in repository')).toEqual([
+    '⚠ 無法確認這個檔案是否被 .gitignore 排除',
+  ])
+  expect(await warningsFor('fatal: not a git repository (or any of the parent directories): .git')).toEqual([])
+})
+
 test('env: an existing key warns that it will be overwritten', async () => {
   const io = fakeIo({ dirs: [ROOT], files: { '/p/.env': 'API_KEY=old\n' } })
   const r = await prepare(io, envRequest(), ROOT)
