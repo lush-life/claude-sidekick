@@ -19,6 +19,7 @@ export type Messages = {
   lineBreakRefused: string
   received: (length: number) => string
   receivedTail: (length: number, tail: string) => string
+  receivedPem: (label: string) => string
   overwrite: string
   notIgnored: string
   ignoreUnknown: string
@@ -38,11 +39,12 @@ const en: Messages = {
   focusHint: 'Press ctrl+x tab to move here and type',
   bandHint: 'A credential is waiting for you: press ctrl+x tab to move above the prompt',
   emptySubmit: 'Nothing pasted yet',
-  multilineSubmit: 'A value that spans several lines cannot be stored: paste a single-line value',
+  multilineSubmit: 'A value that spans several lines cannot be stored: paste a single-line value or a whole PEM block',
   editRefused: 'Cannot tell where that edit was made; paste the value again',
-  lineBreakRefused: 'Only single-line values can be stored: the paste has a line break, paste again',
+  lineBreakRefused: 'The paste has a line break and is not a whole PEM block, so it cannot be stored; paste again',
   received: length => `Received ${length} ${length === 1 ? 'character' : 'characters'}`,
   receivedTail: (length, tail) => `Received ${length} characters, ending in …${tail}`,
+  receivedPem: label => `Received a PEM block (${label}); its line breaks are stored as \\n`,
   overwrite: '⚠ Already exists and will be overwritten',
   notIgnored: '⚠ This file is not git-ignored',
   ignoreUnknown: '⚠ Cannot tell whether this file is git-ignored',
@@ -62,11 +64,12 @@ const zhTW: Messages = {
   focusHint: '按 ctrl+x tab 移到這裡輸入',
   bandHint: '有一個 credential 等你輸入：按 ctrl+x tab 移到輸入框上方',
   emptySubmit: '還沒有貼上值',
-  multilineSubmit: '有換行的值不能存：請貼上單行的值',
+  multilineSubmit: '有換行的值不能存：請貼上單行的值或完整的 PEM',
   editRefused: '無法判斷修改位置，請重新貼上',
-  lineBreakRefused: '只能存單行的值：貼上的內容有換行，請重新貼上',
+  lineBreakRefused: '貼上的內容有換行，又不是完整的 PEM，不能存；請重新貼上',
   received: length => `已收到 ${length} 字元`,
   receivedTail: (length, tail) => `已收到 ${length} 字元，結尾 …${tail}`,
+  receivedPem: label => `已收到 PEM（${label}），換行會存成 \\n`,
   overwrite: '⚠ 已存在，將覆寫',
   notIgnored: '⚠ 這個檔案沒被 .gitignore 排除',
   ignoreUnknown: '⚠ 無法確認這個檔案是否被 .gitignore 排除',

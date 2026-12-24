@@ -17,7 +17,7 @@ When Claude needs an API key, token or password from you, it usually tells you t
 ╰─────────────────────────────────────────────────╯
 ```
 
-The count and the last four characters let you check the paste without seeing it.
+The count and the last four characters let you check the paste without seeing it. The field draws at most 64 `*`, so a long value does not push the rest of the panel out of view.
 
 ## Language
 
@@ -91,6 +91,16 @@ If your project keeps secrets somewhere else, such as an encrypted file managed 
 
 At most 10 stores. In the panel a repository store is always headlined `repository command "<id>"`, whatever its label says, and the full command it will run is shown as a warning before you press Enter.
 
+## Private keys (PEM)
+
+Paste the whole content of a `.pem` file, such as a GitHub App's private key, from `-----BEGIN …-----` to `-----END …-----`. It is stored on one line, with each line break written as the two characters `\n`, because neither the Keychain step nor every `.env` reader takes a value over several lines. The panel names the kind of block instead of its last characters, and Claude is told that your code must turn it back:
+
+```js
+const privateKey = process.env.GITHUB_APP_PRIVATE_KEY.replace(/\\n/g, '\n')
+```
+
+Every store gets this form, a repository store's command included. Several blocks in one paste are fine; a block that is cut off, or text around it, is refused, and editing a pasted block clears the field so that you paste it again.
+
 ## Security
 
 - The value never reaches the model, the transcript, tool results, toasts, the plugin's stored state or any process's arguments. It lives in the mod's memory until it is stored or cancelled, and reaches a store only through stdin.
@@ -102,8 +112,8 @@ At most 10 stores. In the panel a repository store is always headlined `reposito
 ## Known limits
 
 - **One frame of the paste is visible.** Claude Code's `Input` draws what you paste before the mod can redraw it as `*`, so the first frame after a paste shows the pasted text (its first line). The input has no masking option.
-- **Single-line values only.** Line breaks (and blank space next to them) at either end of a paste are dropped. A paste with a line break inside it, such as a PEM key, is refused: the field shows `*` and a warning, and Enter clears it without storing anything.
-- **Keychain values of about 4,000 bytes at most.** `security -i` cannot read a longer line, so a longer value is refused and an existing one is left unchanged. A 2048-bit private key as single-line base64 (`base64 < key.pem | tr -d '\n'`) fits; a 4096-bit one does not.
+- **Single-line values and PEM blocks only.** Line breaks (and blank space next to them) at either end of a paste are dropped. Any other paste with a line break inside it is refused: the field shows `*` and a warning, and Enter clears it without storing anything.
+- **Keychain values of about 4,000 bytes at most.** `security -i` cannot read a longer line, so a longer value is refused and an existing one is left unchanged. A 4096-bit RSA private key pasted as PEM (about 3,300 bytes) fits; a chain of certificates may not.
 - **`.env` refuses some values:** ones with control characters, and ones that mix `'` with `"`, `\`, `$` or a backtick, because shells and dotenv libraries would read them differently. Use the Keychain or a repository store for those.
 - **The `.secret` content check can be fooled.** A file whose whole content looks like `KEY=value` lines or comments is taken as such: an all-caps token ending in one `=`, an Azure connection string, a password starting with `#`. Check the file named in the panel before you press Enter. Conversely, keys with `-` or `.` and an empty value for a key that is not UPPER_CASE are refused.
 - **Keychain values with non-ASCII characters** are stored correctly, but `security` reads them back as hex, so the verification step reports a failure.
@@ -112,7 +122,7 @@ At most 10 stores. In the panel a repository store is always headlined `reposito
 
 ## Tested
 
-On macOS with Claude Code 2.1.352, in a 139-column terminal (band) and inside an embedding chat app (falls back to a terminal command): `.env` (mode `0600`), Keychain with `"`, `$`, `'` and `\` in the value, a repository store, overwrite warnings, cancel and stop, multi-line refusal, a wait of over a minute before pasting, and a `--debug` session whose debug log and transcript did not contain the value.
+On macOS with Claude Code 2.1.352, in a 139-column terminal (band) and inside an embedding chat app (falls back to a terminal command): `.env` (mode `0600`), Keychain with `"`, `$`, `'` and `\` in the value, a repository store, overwrite warnings, cancel and stop, multi-line refusal, a wait of over a minute before pasting, and a `--debug` session whose debug log and transcript did not contain the value. With Claude Code 2.1.358 (band): a 4096-bit RSA key pasted as PEM into a `.secret` file, read back identical to the original.
 
 ## Developing
 
@@ -121,4 +131,4 @@ claude plugin validate plugins/credential-input
 claude plugin test plugins/credential-input
 ```
 
-`hooks/register.tsx` wires the tool, the system prompt section and the input; the stores live in `hooks/backends.ts`, with pure helpers beside it (`env-file.ts`, `keychain.ts`, `mask.ts`, `request.ts`, `stores-config.ts`, `slot.ts`). The panel's texts are in `hooks/i18n.ts`.
+`hooks/register.tsx` wires the tool, the system prompt section and the input; the stores live in `hooks/backends.ts`, with pure helpers beside it (`env-file.ts`, `keychain.ts`, `mask.ts`, `pem.ts`, `request.ts`, `stores-config.ts`, `slot.ts`). The panel's texts are in `hooks/i18n.ts`.

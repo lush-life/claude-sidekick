@@ -1,6 +1,6 @@
 {
   "name": "credential-input",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Paste credentials into a Claude Code input instead of the terminal; stored in Keychain, .env or a repo-defined store.",
   "author": {
     "name": "Zoey Yang"

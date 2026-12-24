@@ -12,7 +12,7 @@ import type { CustomStore } from './stores-config'
 
 const PANE = 'credential-input'
 
-/** The request the panel is showing. The value lives only in `mask.real`, in memory. */
+/** The request the panel is showing. The value lives only in `mask` and `drawn`, in memory. */
 type Pending = {
   ticket: Ticket
   request: CredentialRequest
@@ -20,6 +20,8 @@ type Pending = {
   /** The panel's texts, in the language picked when the request was made. */
   t: Messages
   mask: MaskState
+  /** `mask` as last drawn: what the field's next text was typed over, even when several edits come before a redraw. */
+  drawn: MaskState
   /** Shown in the pane, since the pane holds toasts while it is open. */
   notice: string
   /** Where the form is drawn: the pane, or the band above the prompt when the pane is not placed. */
@@ -64,6 +66,7 @@ async function messagesFor($: EngineInterface, option: unknown): Promise<Message
 /** The form for the waiting request, in the pane or the band; the value itself is never drawn. */
 function drawForm($: EngineInterface, els: ElementTable, current: Pending, isFocused: boolean, isCurrent: () => boolean) {
   const { t } = current
+  current.drawn = current.mask
   const view = {
     nameLine: `${current.request.name}  →  ${current.prepared.destLabel}`,
     destinationLines: current.prepared.destinationLines,
@@ -81,7 +84,7 @@ function drawForm($: EngineInterface, els: ElementTable, current: Pending, isFoc
   }
   const onInput = (value: string) => {
     if (!isCurrent()) return
-    current.mask = applyInput(current.mask, value)
+    current.mask = applyInput(current.drawn, value)
     current.notice = ''
     $.ui.invalidate('ui.render')
   }
@@ -96,6 +99,7 @@ function drawForm($: EngineInterface, els: ElementTable, current: Pending, isFoc
     }
     const secret = current.mask.real
     if (secret === '') {
+      current.mask = EMPTY_MASK
       current.notice = t.emptySubmit
       $.ui.invalidate('ui.render')
       return
@@ -187,7 +191,7 @@ export const register: Register = (on, options) => {
         return answer(CANCELLED)
       }
 
-      pending = { ticket, request: parsed.request, prepared: prepared.prepared, t, mask: EMPTY_MASK, notice: '', site: 'pane' }
+      pending = { ticket, request: parsed.request, prepared: prepared.prepared, t, mask: EMPTY_MASK, drawn: EMPTY_MASK, notice: '', site: 'pane' }
       const opened = await $.ui.open({ id: PANE, title: 'Credential', focus: true, closeOnEscape: true, holdToasts: true })
       isOpen = true
       if (opened.isPlaced) {
@@ -215,6 +219,7 @@ export const register: Register = (on, options) => {
     } finally {
       if (pending?.ticket === ticket) {
         pending.mask = EMPTY_MASK
+        pending.drawn = EMPTY_MASK
         pending = null
       }
       // Closed here, by the request that opened it, so a later request's pane is never closed.
