@@ -78,3 +78,9 @@ test('a broken store config still adds the policy, without stores', async ($, on
   const drawn = await $.prompt.compose(facts(['terminal']))
   expect(drawn.sections.map(section => section.id)).toEqual(['credential-input:policy'])
 })
+
+test('the policy and the tool spec tell the model that .secret files are accepted', () => {
+  expect(policyText([])).toContain('figma.secret')
+  expect(TOOL_SPEC.description).toContain('.secret')
+  expect(JSON.stringify(TOOL_SPEC.inputSchema)).toContain('figma.secret')
+})

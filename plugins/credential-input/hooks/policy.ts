@@ -44,7 +44,7 @@ export const TOOL_SPEC: ToolSpec = {
 
 const POLICY = `# Credentials
 When the user needs to create or update a credential (API key, token, password), call ${TOOL_ID}. The user pastes the value into an input Claude Code shows; you only get back where it was stored. Never ask the user to paste a secret into the chat, and do not tell them to store it by running a command in their terminal — unless the tool reports that the input cannot be displayed in this session; only then give them a one-line command to run themselves.
-Pick the store and location that fit the project: "env" for projects that load a .env file (set envFile when the project uses another file, such as .env.local or apps/api/.env), "keychain" for values read from the macOS Keychain.
+Pick the store and location that fit the project: "env" for projects that load a .env or .secret file of KEY=value lines (set envFile when the project uses another file, such as .env.local, apps/api/.env or figma.secret), "keychain" for values read from the macOS Keychain.
 Never read a stored credential's value back, print it, or put it in command arguments yourself; code that needs it reads it at runtime from where it was stored.`
 
 /** The system prompt section, listing the repo's own stores when it declares any. */

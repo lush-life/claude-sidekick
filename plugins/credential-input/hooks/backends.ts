@@ -187,7 +187,7 @@ async function placeEnvFile(
   const label = real.slice(prefix.length)
   // Compared in lower case: `.GIT` is the same folder on a case-insensitive disk.
   if (!ENV_FILE_NAME.test(basename(real)) || label.toLowerCase().split('/').includes('.git')) {
-    return { ok: false, error: `${abs} is not a .env file; use .env, .env.<suffix>, <name>.env or <name>.secret` }
+    return { ok: false, error: `${abs} is not a .env file; use .env, .env.<suffix>, <name>.env, .secret or <name>.secret` }
   }
 
   return { ok: true, real, label }
@@ -196,9 +196,11 @@ async function placeEnvFile(
 /**
  * Why `content` must not get a KEY=value line, or null. A .secret file often
  * holds a bare token, which an added line would break for whatever reads it.
+ * `.env.secret` is a .env file.
  */
 function foreignContent(real: string, content: string | null): string | null {
-  const line = content === null || !real.endsWith('.secret') ? null : firstForeignLine(content)
+  const isSecretFile = real.endsWith('.secret') && !basename(real).startsWith('.env.')
+  const line = content === null || !isSecretFile ? null : firstForeignLine(content)
 
   return line === null
     ? null

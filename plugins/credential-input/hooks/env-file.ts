@@ -100,8 +100,9 @@ function assignmentEnd(lines: Line[], start: number, valueAt: number): number {
 
 /**
  * The number of the first line of `content` that is no assignment, comment or
- * blank line, or null. Base64 may end in `=` or `==` and so look like an
- * empty assignment: that is taken as one only for an UPPER_CASE key.
+ * blank line, or null. A base64 or base32 token may end in `=` signs and so
+ * look like an assignment: a value of nothing but `=` signs is foreign, and so
+ * is an empty value unless its key is UPPER_CASE.
  */
 export function firstForeignLine(content: string): number | null {
   const lines = splitLines(content)
@@ -114,8 +115,8 @@ export function firstForeignLine(content: string): number | null {
     if (match === null) {
       return i + 1
     }
-    const looksPadded = /^=?\s*$/.test(text.slice(match[0].length))
-    if (looksPadded && !/^[A-Z_][A-Z0-9_]*$/.test(match[1] ?? '')) {
+    const rest = text.slice(match[0].length).trim()
+    if (/^=+$/.test(rest) || (rest === '' && !/^[A-Z_][A-Z0-9_]*$/.test(match[1] ?? ''))) {
       return i + 1
     }
     const end = assignmentEnd(lines, i, match[0].length)
