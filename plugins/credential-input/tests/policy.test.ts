@@ -84,3 +84,8 @@ test('the policy and the tool spec tell the model that .secret files are accepte
   expect(TOOL_SPEC.description).toContain('.secret')
   expect(JSON.stringify(TOOL_SPEC.inputSchema)).toContain('figma.secret')
 })
+
+test('the policy and the tool spec tell the model about PEM keys', () => {
+  expect(policyText([])).toContain('replace each \\n (a backslash and an n) with a real line break')
+  expect(TOOL_SPEC.description).toContain('PEM')
+})

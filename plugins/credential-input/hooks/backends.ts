@@ -3,6 +3,8 @@ import type { EngineInterface } from 'claude-code'
 import { firstForeignLine, hasEnvKey, upsertEnv } from './env-file'
 import type { Messages } from './i18n'
 import { fitsSecurityLine, keychainAddCommand } from './keychain'
+import { pemLabel } from './pem'
+import { PEM_READ_NOTE } from './policy'
 import type { CredentialRequest, Destination } from './request'
 import { scrubSecret } from './scrub'
 import { shellQuote } from './shell-quote'
@@ -359,6 +361,27 @@ function prepareCustom(
 
 /** Checks the destination and says, in `t`'s language, what the panel shows; nothing is written until `commit`. */
 export async function prepare(io: Io, request: CredentialRequest, root: string, t: Messages): Promise<PrepareResult> {
+  const result = await prepareStore(io, request, root, t)
+  if (!result.ok) {
+    return result
+  }
+  const { commit } = result.prepared
+
+  return {
+    ok: true,
+    prepared: {
+      ...result.prepared,
+      commit: async secret => {
+        const done = await commit(secret)
+        return done.ok && pemLabel(secret) !== null
+          ? { ok: true, message: `${done.message}\nIt is a PEM block stored on one line: ${PEM_READ_NOTE}.` }
+          : done
+      },
+    },
+  }
+}
+
+async function prepareStore(io: Io, request: CredentialRequest, root: string, t: Messages): Promise<PrepareResult> {
   const destination: Destination = request.destination
   switch (destination.kind) {
     case 'env':

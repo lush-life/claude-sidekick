@@ -398,3 +398,47 @@ test('LC_MESSAGES wins over LANG, and an empty LC_ALL counts as unset', async ($
 test('settings that cannot be read leave it to the locale', async ($, on) => {
   expect(await titleIn($, engine(on, { settingsFail: true, env: { LANG: 'zh_TW.UTF-8' } }))).toBe('zh-TW')
 })
+
+test('a PEM block pasted into the panel is stored on one line', async ($, on) => {
+  const recorded = engine(on)
+  await start($)
+  const call = $.tool.call({ tool: TOOL_ID, name: 'APP_KEY', store: 'env', purpose: 'test' } as never)
+  await recorded.waitOpened
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.input({ key: 'value', text: '-----BEGIN PRIVATE KEY-----\nMIIEfake\n-----END PRIVATE KEY-----\n', kind: 'change' })
+  expect(await ui.find({ type: 'Text', text: /PEM block \(PRIVATE KEY\)/ })).toBeDefined()
+  await ui.input({ key: 'value', text: '*'.repeat(64) })
+  const result = await call
+  await ui.unmount()
+
+  expect(textOf(result)).toContain('PEM block stored on one line')
+  expect(textOf(result)).not.toContain('MIIE')
+  expect(recorded.runs.find(one => one.argv[0] === '/bin/sh')?.stdin).toBe(
+    "APP_KEY='-----BEGIN PRIVATE KEY-----\\nMIIEfake\\n-----END PRIVATE KEY-----\\n'\n",
+  )
+})
+
+for (const [what, fields, stored] of [
+  ['typing into an empty field', ['s', 'sk', 'sk-'], 'sk-'],
+  ['typing after a long value', [`${'*'.repeat(64)}a`, `${'*'.repeat(64)}ab`, `${'*'.repeat(64)}abc`], `${'x'.repeat(100)}abc`],
+  ['typing, then deleting', [`${'*'.repeat(64)}a`, '*'.repeat(64), '*'.repeat(63)], 'x'.repeat(99)],
+] as const) {
+  test(`edits that come before a redraw are placed against what is drawn: ${what}`, async ($, on) => {
+    const recorded = engine(on)
+    await start($)
+    const call = $.tool.call({ tool: TOOL_ID, name: 'API_KEY', store: 'env', purpose: 'test' } as never)
+    await recorded.waitOpened
+
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    if (fields[0].startsWith('*')) {
+      await ui.input({ key: 'value', text: 'x'.repeat(100), kind: 'change' })
+    }
+    await Promise.all(fields.map(text => ui.input({ key: 'value', text, kind: 'change' })))
+    await ui.input({ key: 'value', text: '*' })
+    await ui.unmount()
+
+    expect(textOf(await call)).toContain('Stored API_KEY')
+    expect(recorded.runs.find(one => one.argv[0] === '/bin/sh')?.stdin).toBe(`API_KEY=${stored}\n`)
+  })
+}

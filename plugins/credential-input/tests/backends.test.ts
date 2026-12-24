@@ -361,3 +361,23 @@ test('the panel texts follow the language; what the model reads does not', async
   const done = await r.prepared.commit('sk-1')
   expect(done.ok && done.message).toBe('Stored API_KEY in /p/.env (updated existing value).')
 })
+
+test('a stored PEM block tells the model to restore the line breaks, without the value', async () => {
+  const pem = '-----BEGIN PRIVATE KEY-----\\nMIIEfake\\n-----END PRIVATE KEY-----\\n'
+  for (const request of [envRequest(), KEYCHAIN, CUSTOM]) {
+    const commit = async (secret: string) => {
+      const io = fakeIo({ dirs: ['/p'], run: argv => (argv.includes('-w') ? { stdout: `${secret}\n` } : undefined) })
+      const r = await prepare(io, request, ROOT)
+      const done = r.ok ? await r.prepared.commit(secret) : undefined
+      return { io, message: done?.ok ? done.message : `failed: ${JSON.stringify(done)}` }
+    }
+    const { io, message } = await commit(pem)
+    expect(message).toContain('Stored')
+    expect(message).toContain('replace each \\n (a backslash and an n) with a real line break')
+    expect(message).not.toContain('MIIE')
+    if (request.destination.kind === 'env') {
+      expect(envWrites(io)[0]?.stdin).toBe(`API_KEY='${pem}'\n`)
+    }
+    expect((await commit('sk-1')).message).not.toContain('line break')
+  }
+})
