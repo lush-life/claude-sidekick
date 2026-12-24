@@ -1,3 +1,5 @@
+import type { Messages } from './i18n'
+
 /**
  * The input field shows `shown` (one `*` per character); the value itself is
  * `real`, which lives only in this module's memory.
@@ -45,20 +47,20 @@ export function applyInput(state: MaskState, fieldValue: string): MaskState {
 }
 
 /** The line under the field: length, and the last 4 characters once long enough. */
-export function maskSummary(state: MaskState): string {
+export function maskSummary(state: MaskState, t: Messages): string {
   if (state.reset === 'edit') {
-    return '無法判斷修改位置，請重新貼上'
+    return t.editRefused
   }
   if (state.reset === 'line-break') {
-    return '只能存單行的值：貼上的內容有換行，請重新貼上'
+    return t.lineBreakRefused
   }
   const length = state.real.length
   if (length === 0) {
     return ''
   }
   if (length < SUMMARY_TAIL_MIN) {
-    return `已收到 ${length} 字元`
+    return t.received(length)
   }
 
-  return `已收到 ${length} 字元，結尾 …${state.real.slice(-4)}`
+  return t.receivedTail(length, state.real.slice(-4))
 }

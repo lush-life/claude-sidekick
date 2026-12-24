@@ -1,9 +1,18 @@
 {
   "name": "credential-input",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Paste credentials into a Claude Code input instead of the terminal; stored in Keychain, .env or a repo-defined store.",
   "author": {
     "name": "Zoey Yang"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "userConfig": {
+    "language": {
+      "type": "string",
+      "title": "Panel language",
+      "description": "Language of the credential panel. auto follows Claude Code's language setting, then the terminal's locale.",
+      "options": ["auto", "en", "zh-TW"],
+      "default": "auto"
+    }
+  }
 }
